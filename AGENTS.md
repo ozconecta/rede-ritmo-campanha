@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Lead form rules live in src/lib/lead-form.ts (urlencoded default, ?formato=json, ?webhook=, ?etapa=1, honeypot "site"); keep them unchanged when rebranding — the user requires identical submit behaviour.
