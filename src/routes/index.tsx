@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { buildRequest, isBot, readLeadConfig, type LeadConfig } from "../lib/lead-form";
 import { campaignFields } from "../lib/campaign-fields";
+import { MENSAGEM_ERRO, mensagemConfirmacao } from "../lib/lead-response";
 import { Button } from "../components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -55,6 +56,7 @@ function Index() {
   });
   const [etapa, setEtapa] = useState(1);
   const [estado, setEstado] = useState<"idle" | "enviando" | "ok" | "erro">("idle");
+  const [mensagem, setMensagem] = useState(mensagemConfirmacao(""));
 
   useEffect(() => setCfg(readLeadConfig(window.location.search)), []);
 
@@ -73,11 +75,14 @@ function Index() {
     }
     setEstado("enviando");
     try {
+      let texto = "";
       if (cfg.webhook) {
         const r = buildRequest(data, cfg.formato);
         const res = await fetch(cfg.webhook, { method: "POST", headers: r.headers, body: r.body });
         if (!res.ok) throw new Error(String(res.status));
+        texto = await res.text();
       }
+      setMensagem(mensagemConfirmacao(texto));
       setEstado("ok");
     } catch {
       setEstado("erro");
@@ -132,9 +137,7 @@ function Index() {
           {estado === "ok" ? (
             <div className="py-10 text-center" role="status">
               <h2 className="font-display text-3xl font-bold">Recebemos seus dados!</h2>
-              <p className="mt-3 text-muted-foreground">
-                A recepção da Rede Ritmo retorna pelo WhatsApp para combinar sua aula experimental.
-              </p>
+              <p className="mt-3 whitespace-pre-line text-muted-foreground">{mensagem}</p>
             </div>
           ) : (
             <form onSubmit={enviar} className="space-y-4" noValidate={false}>
@@ -185,7 +188,7 @@ function Index() {
               </div>
               {estado === "erro" && (
                 <p className="text-sm text-destructive" role="alert">
-                  Não foi possível enviar agora. Tente novamente em instantes.
+                  {MENSAGEM_ERRO}
                 </p>
               )}
               <div className="flex gap-3 pt-2">
