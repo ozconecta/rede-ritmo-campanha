@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,6 +28,8 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
 
 - Lead form rules live in src/lib/lead-form.ts (urlencoded default, ?formato=json, ?webhook=, ?etapa=1, honeypot "site"); keep them unchanged when rebranding — the user requires identical submit behaviour.
+- Campaign select options live in src/lib/campaign-fields.ts, separate from transport rules, so displayed labels and submitted values can be verified without changing submission behavior.
