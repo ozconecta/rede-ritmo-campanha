@@ -7,6 +7,7 @@ da pessoa em um formulário que envia as informações para um webhook.
 - **URL publicada:** https://rede-ritmo-campanha.lovable.app
 - **Idioma da interface:** português (Brasil) — `<html lang="pt-BR">`
 - **Rota:** `/` (página única)
+- **Backend:** nenhum — a única saída de dados é o `POST` para o webhook
 
 ---
 
@@ -17,11 +18,13 @@ da pessoa em um formulário que envia as informações para um webhook.
 3. [Como rodar o projeto](#3-como-rodar-o-projeto)
 4. [Estrutura de arquivos](#4-estrutura-de-arquivos)
 5. [Comportamento do formulário](#5-comportamento-do-formulário)
-6. [Campos e valores enviados](#6-campos-e-valores-enviados)
-7. [Design system](#7-design-system)
-8. [Testes](#8-testes)
-9. [Como personalizar](#9-como-personalizar)
-10. [Observações importantes](#10-observações-importantes)
+6. [Resposta do webhook](#6-resposta-do-webhook)
+7. [Campos e valores enviados](#7-campos-e-valores-enviados)
+8. [Design system](#8-design-system)
+9. [Testes](#9-testes)
+10. [Como personalizar](#10-como-personalizar)
+11. [Publicando no git](#11-publicando-no-git)
+12. [Observações importantes](#12-observações-importantes)
 
 ---
 
@@ -41,7 +44,8 @@ A página é uma peça de campanha, não um site institucional. Em uma única te
 Depois do envio bem-sucedido, o card do formulário é substituído por uma mensagem de confirmação:
 *"Recebemos seus dados!"* seguida do texto que o webhook devolver no corpo da resposta. Se a resposta
 vier vazia, aparece a mensagem padrão — *"A recepção da Rede Ritmo retorna pelo WhatsApp para
-combinar sua aula experimental."*
+combinar sua aula experimental."* O texto devolvido pelo webhook é tratado como texto puro: quebras de
+linha são preservadas, mas HTML não é renderizado.
 
 ---
 
@@ -49,13 +53,13 @@ combinar sua aula experimental."*
 
 | Camada | Escolha |
 | --- | --- |
-| Framework | TanStack Start v1 (`@tanstack/react-start` 1.168) sobre React 19 |
-| Roteamento | TanStack Router, com rotas em arquivos (`src/routes`) e `src/routeTree.gen.ts` gerado |
-| Build | Vite 8 + `@lovable.dev/vite-tanstack-config`; Nitro gera o bundle de servidor (alvo Cloudflare) |
+| Framework | TanStack Start v1 (`@tanstack/react-start` 1.168.61) sobre React 19 |
+| Roteamento | TanStack Router 1.170.42, com rotas em arquivos (`src/routes`) e `src/routeTree.gen.ts` gerado |
+| Build | Vite 8.1.7 + `@lovable.dev/vite-tanstack-config`; Nitro gera o bundle de servidor (alvo Cloudflare) |
 | Estilo | Tailwind CSS v4 via `@tailwindcss/vite`, configurado em `src/styles.css` (sem `tailwind.config.js` nem PostCSS) |
 | Componentes | shadcn/ui + Radix UI (`src/components/ui`), `class-variance-authority`, `tailwind-merge` |
 | Dados | TanStack Query (`@tanstack/react-query`) |
-| Testes | Vitest + Testing Library + jsdom |
+| Testes | Vitest 4 + Testing Library + jsdom |
 | Qualidade | ESLint 9 + Prettier 3 + TypeScript 5.8 |
 | Fontes | Fraunces (títulos, `font-display`) e Inter (texto, `font-sans`), carregadas por `<link>` |
 
@@ -111,6 +115,7 @@ http://localhost:8080/?etapa=1&webhook=https://seu-destino/lead
     │   └── index.tsx          # a página da campanha
     ├── lib/
     │   ├── lead-form.ts       # regras de envio (formato, webhook, etapas, honeypot)
+    │   ├── lead-response.ts   # texto do cartão de confirmação (resposta do webhook ou padrão)
     │   ├── campaign-fields.ts # opções dos selects (rótulo + valor enviado)
     │   ├── utils.ts           # cn() — junta classes Tailwind
     │   ├── error-page.ts      # HTML de erro 500
@@ -120,6 +125,7 @@ http://localhost:8080/?etapa=1&webhook=https://seu-destino/lead
     └── test/
         ├── setup.ts           # mocks de jsdom (scrollTo, matchMedia)
         ├── lead-form.test.ts
+        ├── lead-response.test.ts
         ├── campaign-fields.test.ts
         ├── campaign-contrast.test.ts
         └── app-routing.test.tsx
@@ -140,7 +146,7 @@ Isso permite testar e publicar variações da mesma página sem tocar no código
 | --- | --- |
 | *(nenhum)* | `POST` com `Content-Type: application/x-www-form-urlencoded` |
 | `?formato=json` | `POST` com `Content-Type: application/json` e corpo JSON |
-| `?webhook=<url>` | Define o destino do `POST`; sem ele, vale o destino padrão do projeto |
+| `?webhook=<url>` | Define o destino do `POST`; sem ele, vale `WEBHOOK_PADRAO` |
 | `?etapa=1` | Divide o formulário em duas etapas, com botões "Continuar" e "Voltar" |
 
 Regras que permanecem fixas (exigência do projeto):
@@ -174,7 +180,34 @@ nome=Ana&whatsapp=48999990000&email=ana%40example.com&unidade=sao-jose&modalidad
 
 ---
 
-## 6. Campos e valores enviados
+## 6. Resposta do webhook
+
+O cartão de confirmação mostra o texto que o endpoint devolver, escolhido por
+`mensagemConfirmacao()` em `src/lib/lead-response.ts`. O modo de envio não muda por causa disso: a
+página continua fazendo o mesmo `POST` do item 5.
+
+| Situação | O que aparece |
+| --- | --- |
+| Resposta de sucesso com corpo em texto | O próprio texto devolvido, com as quebras de linha dele |
+| Resposta de sucesso com corpo vazio (ou só espaços/quebras) | `MENSAGEM_PADRAO` — "A recepção da Rede Ritmo retorna pelo WhatsApp para combinar sua aula experimental." |
+| Erro de rede ou status que não é de sucesso | `MENSAGEM_ERRO` — "Não foi possível enviar. Tente novamente em instantes." |
+
+O trecho relevante em `src/routes/index.tsx`:
+
+```ts
+const res = await fetch(cfg.webhook, { method: "POST", headers: r.headers, body: r.body });
+if (!res.ok) throw new Error(String(res.status));
+const texto = await res.text();
+setMensagem(mensagemConfirmacao(texto));
+setEstado("ok");
+```
+
+O texto é exibido com `whitespace-pre-line` dentro de um parágrafo, então é **texto puro**: se o
+endpoint devolver HTML, ele aparece como escrito e não é renderizado.
+
+---
+
+## 7. Campos e valores enviados
 
 Os campos estão em `src/lib/campaign-fields.ts`. Os **rótulos** aparecem com acento para a pessoa;
 os **valores enviados** são exatamente os listados abaixo, sem acento.
@@ -196,17 +229,17 @@ campos aparecem juntos e as obrigatoriedades valem ao mesmo tempo.
 
 ---
 
-## 7. Design system
+## 8. Design system
 
 Toda a identidade visual vive em `src/styles.css`, com cores em `oklch` nas variáveis do shadcn
 (`--background`, `--foreground`, `--primary`, `--muted`, `--accent`, `--border`…) e três tokens
 próprios da marca:
 
-| Token | Uso |
-| --- | --- |
-| `--brand` | Cor de destaque da campanha — `#C2410C` (laranja queimado) |
-| `--brand-hover` | Estado hover do botão de marca |
-| `--brand-foreground` | Cor do texto sobre a marca — branco |
+| Token | Valor | Uso |
+| --- | --- | --- |
+| `--brand` | `oklch(0.5534 0.1739 38.402)` = `#C2410C` | Cor de destaque da campanha (laranja queimado) |
+| `--brand-hover` | `oklch(0.47 0.157 37.304)` | Estado hover do botão de marca |
+| `--brand-foreground` | `oklch(1 0 0)` | Cor do texto sobre a marca — branco |
 
 Eles viram utilitários Tailwind pelo bloco `@theme inline` (`--color-brand` → `bg-brand`,
 `text-brand-foreground`) e são consumidos pela variante `brand` do botão
@@ -221,20 +254,21 @@ São carregadas por `<link>` no `head()` de `src/routes/__root.tsx` — nunca po
 `src/styles.css`, porque o build do Tailwind v4 resolve `@import` apenas do filesystem.
 
 Contraste: o texto do botão de marca fica acima de **4,5:1** sobre `--brand` e `--brand-hover`
-(WCAG AA). Essa regra é verificada por teste, não por inspeção visual — ver
-`src/test/campaign-contrast.test.ts`.
+(WCAG AA) — 5,18:1 no estado normal e 7,37:1 no hover. Essa regra é verificada por teste, não por
+inspeção visual — ver `src/test/campaign-contrast.test.ts`.
 
 Raios: `--radius: 1rem` com escala derivada (`--radius-sm` … `--radius-4xl`).
 
 ---
 
-## 8. Testes
+## 9. Testes
 
-Quatro arquivos em `src/test/`, rodando em jsdom:
+Cinco arquivos em `src/test/`, rodando em jsdom — 16 testes no total:
 
 | Arquivo | O que garante |
 | --- | --- |
 | `lead-form.test.ts` | `urlencoded` é o padrão; `?formato=json` troca o corpo; `?webhook=`/`?etapa=1` são lidos; sem `?webhook=` o destino é `WEBHOOK_PADRAO`; webhook com protocolo inválido cai no padrão; honeypot detecta robô |
+| `lead-response.test.ts` | O texto devolvido pelo webhook é o texto mostrado; corpo vazio ou nulo cai na mensagem padrão |
 | `campaign-fields.test.ts` | Os valores enviados de unidade, modalidade e início são exatamente os combinados; os dois formatos preservam os valores e descartam `site` |
 | `campaign-contrast.test.ts` | `--brand` corresponde a `#C2410C`; `--brand` e `--brand-hover` mantêm contraste ≥ 4,5:1 com o texto do botão |
 | `app-routing.test.tsx` | A rota `/` casa com uma página real, em vez de cair no 404 |
@@ -243,11 +277,12 @@ Quatro arquivos em `src/test/`, rodando em jsdom:
 bun run test
 ```
 
-Ao mexer em campos ou envio, rode os testes antes de considerar a mudança pronta.
+Ao mexer em campos, envio ou texto de confirmação, rode os testes antes de considerar a mudança
+pronta.
 
 ---
 
-## 9. Como personalizar
+## 10. Como personalizar
 
 Para trocar de campanha mantendo o comportamento do formulário:
 
@@ -261,20 +296,59 @@ Para trocar de campanha mantendo o comportamento do formulário:
    sempre em `oklch`; o teste de contraste avisa se o texto ficou ilegível.
 5. **Destino dos dados** → o padrão é `WEBHOOK_PADRAO` em `src/lib/lead-form.ts`; para apontar para
    outro lugar sem tocar no código, passe `?webhook=` na URL de publicação.
+6. **Texto de confirmação** → `src/lib/lead-response.ts` (`MENSAGEM_PADRAO` e `MENSAGEM_ERRO`).
 
 **Não altere** `src/lib/lead-form.ts`: ele é o contrato de envio que precisa continuar idêntico
 (formato, webhook, etapas e honeypot).
 
 ---
 
-## 10. Observações importantes
+## 11. Publicando no git
+
+O repositório contém o código-fonte, as configurações, os testes e o `bun.lock`. Antes de subir,
+rode as três verificações:
+
+```sh
+bun run lint
+bun run test
+bun run build
+```
+
+**O que vai para o repositório:** `src/`, `public/`, `package.json`, `bun.lock`, `tsconfig.json`,
+`vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `.prettierrc`, `.prettierignore`,
+`components.json`, `bunfig.toml`, `AGENTS.md`, `README.md`, `roadmap.md` e os metadados em
+`.lovable/`.
+
+**O que fica de fora** (listado em `.gitignore`): `node_modules`, `dist`, `dist-ssr`, `.output`,
+`.nitro`, `.vinxi`, `.tanstack/**`, `.wrangler/`, `.dev.vars`, `*.local`, arquivos de log e arquivos
+de editor (`.vscode/`, `.idea/`, `.DS_Store`).
+
+Para enviar a um repositório novo:
+
+```sh
+git add -A
+git commit -m "Página de campanha Rede Ritmo"
+git remote add origin <url-do-repositório>
+git push -u origin main
+```
+
+- **Sem segredos no repositório.** A página não usa chaves de API: o único acesso externo é o `POST`
+  para o webhook. Se um dia for preciso um segredo, guarde-o nos Secrets do Lovable, nunca no código.
+- **`AGENTS.md` tem um bloco `LOVABLE`.** Ele marca o que a plataforma gerencia (migrações de banco,
+  arquivos gerados, chamadas de IA, segredos) — não reescreva essas regras.
+- **Não reescreva histórico já publicado.** Force push, rebase, amend ou squash de commits que já
+  estão no branch remoto apaga o histórico do projeto no Lovable.
+- **`roadmap.md` é acompanhamento interno** das etapas de personalização; pode ser removido se você
+  não quiser exibi-lo.
+
+---
+
+## 12. Observações importantes
 
 - **`src/routeTree.gen.ts` é gerado.** Nunca edite à mão; ele é reescrito pelo plugin do TanStack
   Router. Um erro de tipo citando `FileRoutesByPath` quer dizer que falta o arquivo da rota.
 - **Backend.** O projeto não usa banco de dados nem login: a única saída de dados é o `POST` para o
   webhook. Se um dia precisar de persistência, o caminho é o Lovable Cloud.
-- **Arquivos gerenciados pelo Lovable.** O bloco `LOVABLE` no topo de `AGENTS.md` protege migrações
-  de banco, arquivos gerados, chamadas de IA e segredos — não coloque chaves no repositório.
 - **Servidor.** `src/start.ts` registra middleware de erro (página 500) e proteção CSRF para
   server functions.
 - **Publicação.** `bun run build` gera o bundle de produção; no Lovable, a publicação é feita pelo
