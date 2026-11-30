@@ -1,6 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { buildRequest, isBot, readLeadConfig, type LeadConfig } from "../lib/lead-form";
+import {
+  buildRequest,
+  isBot,
+  readLeadConfig,
+  WEBHOOK_PADRAO,
+  type LeadConfig,
+} from "../lib/lead-form";
 import { campaignFields } from "../lib/campaign-fields";
 import { MENSAGEM_ERRO, mensagemConfirmacao } from "../lib/lead-response";
 import { Button } from "../components/ui/button";
@@ -51,7 +57,7 @@ const input =
 function Index() {
   const [cfg, setCfg] = useState<LeadConfig>({
     formato: "urlencoded",
-    webhook: null,
+    webhook: WEBHOOK_PADRAO,
     etapas: false,
   });
   const [etapa, setEtapa] = useState(1);
@@ -75,13 +81,10 @@ function Index() {
     }
     setEstado("enviando");
     try {
-      let texto = "";
-      if (cfg.webhook) {
-        const r = buildRequest(data, cfg.formato);
-        const res = await fetch(cfg.webhook, { method: "POST", headers: r.headers, body: r.body });
-        if (!res.ok) throw new Error(String(res.status));
-        texto = await res.text();
-      }
+      const r = buildRequest(data, cfg.formato);
+      const res = await fetch(cfg.webhook, { method: "POST", headers: r.headers, body: r.body });
+      if (!res.ok) throw new Error(String(res.status));
+      const texto = await res.text();
       setMensagem(mensagemConfirmacao(texto));
       setEstado("ok");
     } catch {

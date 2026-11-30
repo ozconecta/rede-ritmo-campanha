@@ -39,7 +39,9 @@ A página é uma peça de campanha, não um site institucional. Em uma única te
 | Rodapé | Assinatura "© 2026 Rede Ritmo · Florianópolis, SC" |
 
 Depois do envio bem-sucedido, o card do formulário é substituído por uma mensagem de confirmação:
-*"Recebemos seus dados!"*, avisando que a recepção retorna pelo WhatsApp.
+*"Recebemos seus dados!"* seguida do texto que o webhook devolver no corpo da resposta. Se a resposta
+vier vazia, aparece a mensagem padrão — *"A recepção da Rede Ritmo retorna pelo WhatsApp para
+combinar sua aula experimental."*
 
 ---
 
@@ -138,15 +140,15 @@ Isso permite testar e publicar variações da mesma página sem tocar no código
 | --- | --- |
 | *(nenhum)* | `POST` com `Content-Type: application/x-www-form-urlencoded` |
 | `?formato=json` | `POST` com `Content-Type: application/json` e corpo JSON |
-| `?webhook=<url>` | Define o destino do `POST` |
+| `?webhook=<url>` | Define o destino do `POST`; sem ele, vale o destino padrão do projeto |
 | `?etapa=1` | Divide o formulário em duas etapas, com botões "Continuar" e "Voltar" |
 
 Regras que permanecem fixas (exigência do projeto):
 
-- **Sem `?webhook=` não sai nada da página.** O estado vira `ok` e a confirmação aparece, mas
-  nenhuma requisição é feita. O webhook é sempre fornecido pela URL, nunca fica no código.
-- **`?webhook=` só aceita `http:` e `https:`.** Um valor como `javascript:alert(1)` é descartado e o
-  envio vira local.
+- **Destino padrão.** Sem `?webhook=`, o `POST` vai para `WEBHOOK_PADRAO` em
+  `src/lib/lead-form.ts`: `https://ozconecta.app.n8n.cloud/webhook/rede-ritmo`.
+- **`?webhook=` manda quando é válido.** Ele só aceita `http:` e `https:`; um valor como
+  `javascript:alert(1)` é descartado e o envio volta para o destino padrão.
 - **Campo isca `site`.** Input de texto escondido fora da tela (`aria-hidden`, `tabIndex={-1}`,
   `autoComplete="off"`). Se um robô preencher, a página finge sucesso e **não** envia.
 - **Campo `site` nunca é enviado.** `buildRequest()` remove a chave antes de codificar, nos dois
@@ -156,12 +158,12 @@ Regras que permanecem fixas (exigência do projeto):
 - **Duas etapas.** Etapa 1: nome e WhatsApp. Etapa 2: e-mail, unidade, modalidade e início. Os
   campos da etapa escondida continuam no `<form>`, então o `FormData` final traz tudo de uma vez.
 - **Estados da interface:** `idle` → `enviando` (botão desabilitado, texto "Enviando…") → `ok`
-  (confirmação) ou `erro` (aviso "Não foi possível enviar agora. Tente novamente em instantes.").
+  (confirmação) ou `erro` (aviso "Não foi possível enviar. Tente novamente em instantes.").
 
 Exemplo de chamada que a página faz, no formato padrão:
 
 ```http
-POST <webhook>
+POST https://ozconecta.app.n8n.cloud/webhook/rede-ritmo
 Content-Type: application/x-www-form-urlencoded
 
 nome=Ana&whatsapp=48999990000&email=ana%40example.com&unidade=sao-jose&modalidade=danca&inicio=este-mes
@@ -232,7 +234,7 @@ Quatro arquivos em `src/test/`, rodando em jsdom:
 
 | Arquivo | O que garante |
 | --- | --- |
-| `lead-form.test.ts` | `urlencoded` é o padrão; `?formato=json` troca o corpo; `?webhook=`/`?etapa=1` são lidos; webhook com protocolo inválido é rejeitado; honeypot detecta robô |
+| `lead-form.test.ts` | `urlencoded` é o padrão; `?formato=json` troca o corpo; `?webhook=`/`?etapa=1` são lidos; sem `?webhook=` o destino é `WEBHOOK_PADRAO`; webhook com protocolo inválido cai no padrão; honeypot detecta robô |
 | `campaign-fields.test.ts` | Os valores enviados de unidade, modalidade e início são exatamente os combinados; os dois formatos preservam os valores e descartam `site` |
 | `campaign-contrast.test.ts` | `--brand` corresponde a `#C2410C`; `--brand` e `--brand-hover` mantêm contraste ≥ 4,5:1 com o texto do botão |
 | `app-routing.test.tsx` | A rota `/` casa com uma página real, em vez de cair no 404 |
@@ -257,7 +259,8 @@ Para trocar de campanha mantendo o comportamento do formulário:
    `label` (o que a pessoa lê) e ajuste os testes correspondentes.
 4. **Cor de destaque** → `--brand`, `--brand-hover` e `--brand-foreground` em `src/styles.css`,
    sempre em `oklch`; o teste de contraste avisa se o texto ficou ilegível.
-5. **Destino dos dados** → passe `?webhook=` na URL de publicação. Não escreva a URL no código.
+5. **Destino dos dados** → o padrão é `WEBHOOK_PADRAO` em `src/lib/lead-form.ts`; para apontar para
+   outro lugar sem tocar no código, passe `?webhook=` na URL de publicação.
 
 **Não altere** `src/lib/lead-form.ts`: ele é o contrato de envio que precisa continuar idêntico
 (formato, webhook, etapas e honeypot).

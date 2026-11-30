@@ -34,3 +34,4 @@ use the editor.
 - Lead form rules live in src/lib/lead-form.ts (urlencoded default, ?formato=json, ?webhook=, ?etapa=1, honeypot "site"); keep them unchanged when rebranding — the user requires identical submit behaviour.
 - Campaign select options live in src/lib/campaign-fields.ts, separate from transport rules, so displayed labels and submitted values can be verified without changing submission behavior.
 - Webhook response text for the confirmation card is chosen in src/lib/lead-response.ts, keeping lead-form.ts transport rules untouched.
+- The default lead destination is WEBHOOK_PADRAO in src/lib/lead-form.ts and ?webhook= overrides it; keep both so the page always posts to one place instead of silently dropping the lead.

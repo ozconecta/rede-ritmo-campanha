@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRequest, isBot, readLeadConfig } from "../lib/lead-form";
+import { buildRequest, isBot, readLeadConfig, WEBHOOK_PADRAO } from "../lib/lead-form";
 
 describe("lead form", () => {
   it("defaults to urlencoded", () => {
@@ -16,7 +16,15 @@ describe("lead form", () => {
     const c = readLeadConfig("?webhook=https://x.com/h&etapa=1");
     expect(c.webhook).toBe("https://x.com/h");
     expect(c.etapas).toBe(true);
-    expect(readLeadConfig("?webhook=javascript:alert(1)").webhook).toBeNull();
+  });
+  it("posts to the default webhook when ?webhook= is absent", () => {
+    expect(WEBHOOK_PADRAO).toBe("https://ozconecta.app.n8n.cloud/webhook/rede-ritmo");
+    expect(readLeadConfig("").webhook).toBe(WEBHOOK_PADRAO);
+    expect(readLeadConfig("?etapa=1").webhook).toBe(WEBHOOK_PADRAO);
+  });
+  it("ignores a webhook with an invalid protocol and keeps the default", () => {
+    const c = readLeadConfig("?webhook=javascript:alert(1)");
+    expect(c.webhook).toBe(WEBHOOK_PADRAO);
   });
   it("flags honeypot", () => {
     expect(isBot({ site: "spam.com" })).toBe(true);

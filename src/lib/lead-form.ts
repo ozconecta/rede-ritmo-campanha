@@ -1,6 +1,9 @@
 // Lead form submission rules: urlencoded by default, ?formato=json switches to JSON,
-// ?webhook= sets the destination, ?etapa=1 splits the form in two steps, "site" is a honeypot.
-export type LeadConfig = { formato: "urlencoded" | "json"; webhook: string | null; etapas: boolean };
+// ?webhook= sets the destination (otherwise WEBHOOK_PADRAO), ?etapa=1 splits the form in two
+// steps, "site" is a honeypot.
+export const WEBHOOK_PADRAO = "https://ozconecta.app.n8n.cloud/webhook/rede-ritmo";
+
+export type LeadConfig = { formato: "urlencoded" | "json"; webhook: string; etapas: boolean };
 
 export function readLeadConfig(search: string): LeadConfig {
   const p = new URLSearchParams(search);
@@ -16,7 +19,7 @@ export function readLeadConfig(search: string): LeadConfig {
   }
   return {
     formato: p.get("formato") === "json" ? "json" : "urlencoded",
-    webhook: valid,
+    webhook: valid ?? WEBHOOK_PADRAO,
     etapas: p.get("etapa") === "1",
   };
 }
